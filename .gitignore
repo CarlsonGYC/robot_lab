@@ -30,6 +30,12 @@ docker/artifacts/
 *.tmp
 *.npz
 
+# Go2 evaluation outputs: videos, exported policies, CSV, plots
+results/
+# Reference policy weights; its config.yaml and export_receipt.json stay tracked for the MuJoCo tools
+references/**/*.pt
+references/**/*.onnx
+
 # Isaac-Sim packman
 _isaac_sim*
 _repo

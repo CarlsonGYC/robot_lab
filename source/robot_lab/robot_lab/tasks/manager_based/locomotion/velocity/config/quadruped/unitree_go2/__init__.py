@@ -148,3 +148,15 @@ for child in ("OP", "PG", "DC", "SCT", "SAR"):
 # R49 (experiments/GO2/20261121_r49_scratch_speed, D-119/D-120): CLL/PG/AR/ALL on the R48 SCT base; normalized runner as TCU
 for child in ("CLL", "PG", "AR", "ALL"):
     gym.register(id=f"RobotLab-Isaac-Velocity-Flat-Unitree-Go2-R49{child}-v0", entry_point="isaaclab.envs:ManagerBasedRLEnv", disable_env_checker=True, kwargs={"env_cfg_entry_point": f"{__name__}.r49_env_cfg:UnitreeGo2R49{child}EnvCfg", "rsl_rl_cfg_entry_point": f"{agents.__name__}.rsl_rl_ppo_cfg:UnitreeGo2FlatNormalizedPPORunnerCfg"})
+
+
+for payload in ("Rod", "NoRod", "RodTracking", "RodPredictive", "RodStride", "RodContinue", "RodQuiet", "RodYaw", "RodLift", "RodPaced", "RodSlow", "RodUpright", "RodTrot3", "RodStraight", "RodKnee", "RodKneeFirm", "RodShank", "RodShankFirm", "RodDelay", "RodDelayWide", "RodReach", "RodReachTrack", "RodReachTrack3", "RodReachTrackRodOnly", "RodWobble", "RodWobbleMirror"):
+    gym.register(
+        id=f"RobotLab-Isaac-Velocity-Flat-Unitree-Go2-{payload}-v0",
+        entry_point="isaaclab.envs:ManagerBasedRLEnv",
+        disable_env_checker=True,
+        kwargs={
+            "env_cfg_entry_point": f"{__name__}.rod_env_cfg:UnitreeGo2{payload}EnvCfg",
+            "rsl_rl_cfg_entry_point": f"{agents.__name__}.rsl_rl_ppo_cfg:UnitreeGo2{payload}PPORunnerCfg",
+        },
+    )

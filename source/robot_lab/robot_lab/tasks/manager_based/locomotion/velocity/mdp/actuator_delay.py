@@ -24,12 +24,13 @@ class NativeDelayedDCMotorCfg(DCMotorCfg, DelayedPDActuatorCfg):
     max_delay: int = 8
 
 
-def randomize_native_delay(env, env_ids, asset_cfg, delay_steps=(0, 4, 8)):
+def randomize_native_delay(env, env_ids, asset_cfg, delay_steps=(0, 4, 8), require_dc_motor=True):
     """One lag per environment, shared by its joints until the next reset.
 
     The native schema uses max_delay as a fixed initial lag; it does not sample
     min_delay/max_delay. Change the live built-in delay parameter at reset.
     Lags count physics steps (5 ms here), not policy steps or solver substeps.
+    require_dc_motor=False allows the plain delayed ideal PD actuator.
     """
     # Adapter imports USD; defer until the simulation application has started.
     from isaaclab.actuators.newton import read_group_parameter, write_group_parameter
@@ -53,7 +54,7 @@ def randomize_native_delay(env, env_ids, asset_cfg, delay_steps=(0, 4, 8)):
         group = collection["legs"]
         actuators = group if isinstance(group, tuple) else (group,)
         has_dc = any(any(isinstance(c, ClampingDCMotor) for c in act.clamping) for act in actuators)
-        assert has_dc, "Native delay must retain the baseline DC motor torque envelope."
+        assert has_dc or not require_dc_motor, "Native delay must retain the baseline DC motor torque envelope."
         actual = read_group_parameter(collection, "legs", "delay", "delay_steps")[env_ids]
         assert torch.equal(actual, sampled.expand_as(actual))
         receipt = {"implementation": "Isaac Lab built-in NewtonActuatorDelayAPI",

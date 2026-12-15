@@ -1,0 +1,39 @@
+{
+  "checkpoint": "/home/simon/Projects/Research/loco_clean_baseline/.codex_runs/20261124_go2_r53/collected/R53_S_Kp30_Kd1p5_s44/formal/logs/rsl_rl/unitree_go2_flat/formal_robot_lab_go2_r53_s_kp30_kd1p5_s44/model_7999.pt",
+  "checkpoint_sha256": "9d8ad7fbab4dd1b9f5eb5dad29b347ba10163a715e57a69368c0f2b5a3b4b9b5",
+  "checkpoint_iteration": 7999,
+  "training_seed": 44,
+  "env_snapshot_sha256": "879e9869a12c2831ca8ebfd0dcfe7b17b56bdf5e874460c46503f3e243b1be02",
+  "torch_version": "2.12.0+cu130",
+  "legacy": false,
+  "observations": 45,
+  "actions": 12,
+  "joint_names": [
+    "FR_hip_joint",
+    "FR_thigh_joint",
+    "FR_calf_joint",
+    "FL_hip_joint",
+    "FL_thigh_joint",
+    "FL_calf_joint",
+    "RR_hip_joint",
+    "RR_thigh_joint",
+    "RR_calf_joint",
+    "RL_hip_joint",
+    "RL_thigh_joint",
+    "RL_calf_joint"
+  ],
+  "normalization_embedded": true,
+  "normalizer_epsilon": 0.01,
+  "normalizer_count": 1572864000,
+  "onnx_atol": 3e-05,
+  "onnx_rtol": 1e-05,
+  "max_target_error_rad": 1.9073486328125e-06,
+  "parity_samples": 128,
+  "jit_max_abs_error": 0.0,
+  "onnx_max_abs_error": 7.62939453125e-06,
+  "files": {
+    "policy.pt": "30f62fe5a7885f36a3333a1c2d2ed0d4a416fb44165a26e93b401394cd7f4f44",
+    "policy.onnx": "6009814260eb242d5f46688e5a5163965ad3eb757aba64a8ce8ee9a9df9a069e",
+    "config.yaml": "a2da30c60fef0a1cc972be4a49ef57d7dccf61eaee36d781c4f31257e2922f18"
+  }
+}
