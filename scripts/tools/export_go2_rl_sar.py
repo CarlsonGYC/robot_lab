@@ -5,7 +5,10 @@ at opset 17 / IR 8 so the Go2's onboard onnxruntime 1.16.3 can load it (play's o
 (PacedJointPositionAction) gets paced_action_alpha and paced_action_command_threshold in config.yaml, and rl_sar
 applies that smoothing (RL::ApplyActionFilter). Runs on CPU without Isaac Sim.
 
-    python scripts/tools/export_go2_rl_sar.py CHECKPOINT --rl-sar-root ~/projects/rl_sar
+--symmetric exports (pi(o) + M pi(M o)) / 2 (agents/go2_symmetry.py SymmetricActor) in both files: an exactly
+left-right symmetric network, so a straight command has no steady turn. The smoothing stays in rl_sar as before.
+
+    python scripts/tools/export_go2_rl_sar.py CHECKPOINT --rl-sar-root ~/projects/rl_sar [--symmetric]
 """
 
 import argparse
@@ -113,7 +116,7 @@ def onnx_runner(path: Path):
     return (lambda x: session.run(None, {"obs": x})[0]), f"onnxruntime {ort.__version__}"
 
 
-def export(checkpoint: Path, out: Path) -> None:
+def export(checkpoint: Path, out: Path, symmetric: bool = False) -> None:
     params = checkpoint.parent / "params"
     runner_cfg = yaml.full_load((params / "agent.yaml").read_text())
     env = yaml.load((params / "env.yaml").read_text(), Loader=yaml.BaseLoader)
@@ -126,14 +129,23 @@ def export(checkpoint: Path, out: Path) -> None:
     actor.load_state_dict(torch.load(checkpoint, map_location="cpu", weights_only=True)["actor_state_dict"])
     actor.eval()
 
-    # policy.pt is exactly what play writes; it only uses runner.alg.get_policy().
-    runner = SimpleNamespace(alg=SimpleNamespace(get_policy=lambda: actor))
     out.mkdir(parents=True, exist_ok=True)
-    OnPolicyRunner.export_policy_to_jit(runner, str(out), "policy.pt")
     # policy.onnx is play's network wrapper (as_onnx), but play's dynamo export is IR 10, which the Go2's onboard
     # onnxruntime 1.16.3 refuses (max IR 9). The TorchScript exporter at opset 17 gives IR 8, like every onboard policy.
     wrapper = actor.as_onnx(verbose=False).to("cpu").eval()
-    torch.onnx.export(wrapper, wrapper.get_dummy_inputs(), str(out / "policy.onnx"), export_params=True,
+    onnx_model = wrapper
+    if symmetric:
+        from robot_lab.tasks.manager_based.locomotion.velocity.config.quadruped.unitree_go2.agents.go2_symmetry import (
+            SymmetricActor,
+        )
+        torch.jit.script(SymmetricActor(actor.as_jit()).eval()).save(str(out / "policy.pt"))
+        onnx_model = SymmetricActor(wrapper).eval()  # batch 1 in, batch 2 through the network, batch 1 out
+        mirror = SymmetricActor(torch.nn.Identity())
+    else:
+        # policy.pt is exactly what play writes; it only uses runner.alg.get_policy().
+        runner = SimpleNamespace(alg=SimpleNamespace(get_policy=lambda: actor))
+        OnPolicyRunner.export_policy_to_jit(runner, str(out), "policy.pt")
+    torch.onnx.export(onnx_model, wrapper.get_dummy_inputs(), str(out / "policy.onnx"), export_params=True,
                       opset_version=17, input_names=wrapper.input_names, output_names=wrapper.output_names,
                       dynamo=False)
     model = onnx.load(str(out / "policy.onnx"))
@@ -143,6 +155,9 @@ def export(checkpoint: Path, out: Path) -> None:
 
     with torch.inference_mode():
         expected = actor(TensorDict({"policy": x}, batch_size=[len(x)]))
+        if symmetric:  # the same average, from the unscripted actor
+            mirrored = actor(TensorDict({"policy": x[:, mirror.obs_perm] * mirror.obs_sign}, batch_size=[len(x)]))
+            expected = 0.5 * (expected + mirrored[:, mirror.act_perm] * mirror.act_sign)
         jit_err = (torch.jit.load(str(out / "policy.pt"))(x) - expected).abs().max().item()
     run, runtime = onnx_runner(out / "policy.onnx")
     got = torch.cat([torch.from_numpy(run(row[None].numpy())) for row in x])
@@ -163,6 +178,7 @@ def export(checkpoint: Path, out: Path) -> None:
         observations=45, actions=12, joint_names=joints, policy_dt=float(env["sim"]["dt"]) * int(env["decimation"]),
         normalization_embedded=norm is not None, normalizer_epsilon=float(norm.eps) if norm is not None else None,
         normalizer_count=int(norm.count) if norm is not None else None,
+        symmetric=symmetric,
         paced_action_in_model=False, paced_action_in_config="paced_action_alpha" in cfg,
         paced_action_command_threshold=cfg.get("paced_action_command_threshold"),
         training_actuation_delay_ms=training_delay_ms(env),
@@ -200,12 +216,14 @@ if __name__ == "__main__":
     where = parser.add_mutually_exclusive_group(required=True)
     where.add_argument("--rl-sar-root", type=Path, help="Write to RL_SAR_ROOT/policy/go2/NAME")
     where.add_argument("--output", type=Path, help="Write to this folder; its name becomes the config key")
-    parser.add_argument("--name", help="Folder and config name (default robot_lab_go2_<experiment>_s<seed>)")
+    parser.add_argument("--name", help="Folder and config name (default robot_lab_go2_<experiment>[_sym]_s<seed>)")
+    parser.add_argument("--symmetric", action="store_true", help="export (pi(o) + M pi(M o)) / 2, see the docstring")
     args = parser.parse_args()
     if args.output is not None:
         target = args.output
     else:
         agent = yaml.full_load((args.checkpoint.parent / "params" / "agent.yaml").read_text())
-        name = args.name or f"robot_lab_go2_{agent['experiment_name'].removeprefix('unitree_go2_')}_s{agent['seed']}"
+        name = args.name or (f"robot_lab_go2_{agent['experiment_name'].removeprefix('unitree_go2_')}"
+                             f"{'_sym' if args.symmetric else ''}_s{agent['seed']}")
         target = args.rl_sar_root / "policy" / "go2" / name
-    export(args.checkpoint, target)
+    export(args.checkpoint, target, args.symmetric)
